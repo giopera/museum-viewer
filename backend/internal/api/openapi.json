@@ -1,0 +1,171 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Museums API (MiC cultural places compared with OpenStreetMap)",
+    "version": "0.1.0",
+    "description": "Museums and other cultural places of the Italian Ministry of Culture (MiC, Luoghi della cultura, CC BY 4.0) compared with OpenStreetMap (ODbL)."
+  },
+  "paths": {
+    "/v1/places": {
+      "get": {
+        "summary": "Comparison results in a bounding box (GeoJSON), clustered when too many",
+        "parameters": [
+          {
+            "name": "bbox",
+            "in": "query",
+            "required": true,
+            "description": "minLon,minLat,maxLon,maxLat",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "types",
+            "in": "query",
+            "required": false,
+            "description": "comma-separated match types: near, name, probable, mic_only, osm_only",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tags",
+            "in": "query",
+            "required": false,
+            "description": "comma-separated tag statuses: ok, missing, conflict",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kinds",
+            "in": "query",
+            "required": false,
+            "description": "comma-separated kinds: museo, archeologia, monumento, culto, archivio, altro",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ambiguous",
+            "in": "query",
+            "required": false,
+            "description": "true or false",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": false,
+            "description": "substring of the MiC or OSM name",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "max features (default 4000)",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "grid",
+            "in": "query",
+            "required": false,
+            "description": "cluster cells across the bbox (default 48)",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "cluster",
+            "in": "query",
+            "required": false,
+            "description": "false: cut the list at limit instead of clustering",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "GeoJSON FeatureCollection"
+          }
+        }
+      }
+    },
+    "/v1/places/{id}": {
+      "get": {
+        "summary": "Full record: MiC and OSM tags, differences, candidates",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "mic:<DBUnico number> or osm:n123",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "GeoJSON Feature"
+          },
+          "404": {
+            "description": "not found"
+          }
+        }
+      }
+    },
+    "/v1/stats": {
+      "get": {
+        "summary": "Counts per match type, or per match type within each region or kind",
+        "parameters": [
+          {
+            "name": "by",
+            "in": "query",
+            "required": false,
+            "description": "match_type, region or kind",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/status": {
+      "get": {
+        "summary": "Data freshness: MiC list, OSM feed, last rebuild, errors",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/v1/dumps/latest.osm.pbf": {
+      "get": {
+        "summary": "Latest comparison as an OSM PBF (mic:*, osm:*, match:* tags)",
+        "responses": {
+          "200": {
+            "description": "PBF file"
+          },
+          "404": {
+            "description": "no export yet"
+          }
+        }
+      }
+    }
+  }
+}
