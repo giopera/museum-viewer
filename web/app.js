@@ -426,7 +426,7 @@
       el.addEventListener("pointerenter", (e) => {
         if (e.pointerType !== "mouse" || !HOVER.matches) return; // al tocco: solo ingrandimento
         hoverPopup?.remove();
-        hoverPopup = new maplibregl.Popup({ closeButton: false, offset: el.offsetWidth / 2 + 4, className: "pie-popup", maxWidth: "none" })
+        hoverPopup = new maplibregl.Popup({ closeButton: false, offset: el.offsetWidth / 2 + 4, className: "pie-popup" })
           .setLngLat(center).setHTML(pieDetails(counts, c.tags, c.amb, total)).addTo(map);
       });
       el.addEventListener("pointerleave", () => { hoverPopup?.remove(); hoverPopup = null; });
@@ -539,9 +539,9 @@
   }
 
   function badges(d) {
-    const out = [UI.badge(NAME[d.match_type], COLOR[d.match_type])];
-    if (d.tag_status) out.push(UI.badge(NAME[d.tag_status], TAG_COLOR[d.tag_status]));
-    if (d.ambiguous) out.push(UI.badge("Ambiguo", AMB_COLOR));
+    const out = [UI.badge(NAME[d.match_type], COLOR[d.match_type], DESC[d.match_type])];
+    if (d.tag_status) out.push(UI.badge(NAME[d.tag_status], TAG_COLOR[d.tag_status], DESC[d.tag_status]));
+    if (d.ambiguous) out.push(UI.badge("Ambiguo", AMB_COLOR, AMB_DESC));
     return out.join(" ");
   }
 
@@ -605,11 +605,16 @@
   }
 
   // ---------------------------------------------------------------- stato e totali
+  // Completezza: luoghi trovati su tutto l'elenco MiC, compresi quelli senza posizione.
+  let found = null, places = null;
+  const showCompleteness = () => { if (found != null && places) UI.setCompleteness(found, places, "dei luoghi MiC è su OSM"); };
   const fmtDate = (s) => (s ? DATE_FMT.format(new Date(s)) : "sconosciuto");
   async function loadStatus() {
     try {
       const s = await (await fetch(`${API}/v1/status`)).json();
       const lagMin = s.osm?.data_timestamp ? (Date.now() - new Date(s.osm.data_timestamp)) / 60000 : Infinity;
+      places = s.mic?.places;
+      showCompleteness();
       const errors = Object.keys(s.errors || {});
       let state, text;
       if (errors.length) { state = "bad"; text = "Problema di aggiornamento: " + errors.join(", "); }
@@ -632,8 +637,9 @@
       const set = (key, n) => {
         if (legendItems[key]) legendItems[key].querySelector(".lg-n").textContent = NUM.format(n || 0);
       };
-      const c = s.counts || {}, found = (c.near || 0) + (c.name || 0) + (c.probable || 0);
-      UI.setCompleteness(found, found + (c.mic_only || 0), "dei luoghi MiC è su OSM");
+      const c = s.counts || {};
+      found = (c.near || 0) + (c.name || 0) + (c.probable || 0);
+      showCompleteness();
       for (const [t] of MATCH) set("m:" + t, s.counts[t]);
       for (const [t] of KINDS) set("k:" + t, s.kind_counts?.[t]);
       if (s.tag_counts) {
