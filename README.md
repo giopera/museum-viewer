@@ -121,4 +121,5 @@ DATA_DIR=./data ./museums serve         # API on :8000
 - Code: MIT (see `LICENSE`).
 - Cultural places: Ministero della Cultura, Luoghi della cultura (DBUnico 2.0), CC BY 4.0. Matched and normalised here.
 - OpenStreetMap data © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright). The comparison output contains OSM data.
+- MapLibre GL JS 4.7.1: BSD-3-Clause, in `web/vendor/` with its licence.
 - Basemap: MapTiler with a key, otherwise the OSM vector tiles and the CC0 "colorful" style in `web/basemap/`.
