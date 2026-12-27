@@ -4,8 +4,9 @@
 .lg-item .swatch.ring { border: 3px solid; }
 .lg-item .swatch.ring.none { border-style: dashed; border-width: 2px; }
 .lg-item .swatch.halo, .pie-details .sw.halo { background: rgba(124,58,237,.15); border: 2px solid #7c3aed; }
-.lg-item .swatch.kind { border-radius: 4px; background: var(--accent); }
-.lg-item .swatch.plain { background: #94a3b8; }
+.lg-item .icon.kind { width: 18px; height: 18px; margin: 0 -2px; color: var(--muted); }
+/* "+" bianco: manca su OSM, come nei punti sulla mappa. */
+.plus { background: linear-gradient(#fff 0 0) center / 60% 2px no-repeat, linear-gradient(#fff 0 0) center / 2px 60% no-repeat; }
 .pie-details .sw.ring { border: 2px solid; }
 
 /* ---------- confronto tag */
@@ -15,8 +16,11 @@
 .chip.missing { background: #fef3c7; color: #92400e; }
 .chip.equiv { background: #e0f2fe; color: #075985; }
 .chip.same { background: #dcfce7; color: #166534; }
-.diff-table th, .diff-table td { max-width: 150px; }
-.popup .diff-table td.st { width: 20px; padding-left: 4px; text-align: center; font-weight: 700; }
+.popup .diff-table { table-layout: fixed; }
+.popup .diff-table :is(th, td) { overflow-wrap: break-word; }
+.diff-table th.st { width: 22px; }
+.diff-table th.k { width: 33%; }
+.popup .diff-table td.st { padding-left: 4px; text-align: center; font-weight: 700; }
 .diff-table tr.conflict { background: #fef2f2; }
 .diff-table tr.missing { background: #fffbeb; }
 .diff-table tr.conflict td:not(.st) { font-weight: 600; }
@@ -25,7 +29,6 @@
 .diff-table tr.equiv td.st { color: #0284c7; }
 .diff-table tr.same td.st { color: #16a34a; }
 .diff-table :is(tr.same, tr.mic, tr.old, tr.info, tr.osm) :is(td, th) { color: var(--muted); }
-.diff-table .none { color: #cbd5e1; }
 .popup .cands { margin-top: 12px; }
 .popup .cands ul { margin: 4px 0 0; padding-left: 18px; }
 
@@ -46,4 +49,3 @@
 [data-theme="dark"] .diff-table tr.missing { background: rgba(245,158,11,.1); }
 [data-theme="dark"] .diff-table tr.conflict td.st { color: #f87171; }
 [data-theme="dark"] .diff-table tr.missing td.st { color: #fbbf24; }
-[data-theme="dark"] .diff-table .none { color: #566075; }
