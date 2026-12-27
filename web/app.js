@@ -43,7 +43,7 @@
   const DESC = Object.fromEntries([...MATCH, ...TAGS].map(([t, , , d]) => [t, d]));
   const TAG_COLOR = Object.fromEntries(TAGS.map(([t, c]) => [t, c]));
   const OSM_TYPE = { n: "node", w: "way", r: "relation" };
-  const NUM = new Intl.NumberFormat("it-IT");
+  const NUM = new Intl.NumberFormat("it-IT", { useGrouping: "always" });
   const PCT = new Intl.NumberFormat("it-IT", { style: "percent", maximumFractionDigits: 1 });
   const DATE_FMT = new Intl.DateTimeFormat("it-IT", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Rome" });
   const DAY_FMT = new Intl.DateTimeFormat("it-IT", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Rome" });
@@ -152,23 +152,39 @@
     return g.getImageData(0, 0, w, h);
   }
 
-  // Disegnate quando servono, anche dopo un cambio della mappa di base.
-  const ARROWS = Object.fromEntries([...MATCH, ["alt", AMB_COLOR]].map(([t, color]) => ["arrow-" + t, color]));
-  // "+" nei punti che mancano su OSM: li distingue anche senza vedere il rosso e il verde.
-  function plusImage() {
-    const c = document.createElement("canvas"), g = c.getContext("2d");
-    c.width = c.height = 48;
-    g.fillStyle = "#fff";
-    g.fillRect(4, 19, 40, 10);
-    g.fillRect(19, 4, 10, 40);
-    return g.getImageData(0, 0, 48, 48);
+  // Segni bianchi al centro dei punti: distinguono l'abbinamento anche senza i colori.
+  // Gli stessi sono nella legenda (style.css). Disegnati in 12 × 12 px CSS.
+  const MARKS = {
+    near: (g) => { g.beginPath(); g.arc(6, 6, 2, 0, 7); g.fill(); },
+    name: (g) => { g.beginPath(); g.moveTo(3.8, 9); g.lineTo(3.8, 3); g.lineTo(8.2, 9); g.lineTo(8.2, 3); g.stroke(); },
+    probable: (g) => { g.beginPath(); g.moveTo(2, 7); g.bezierCurveTo(4, 3.5, 5, 4.5, 6, 6); g.bezierCurveTo(7, 7.5, 8, 8.5, 10, 5); g.stroke(); },
+    mic_only: (g) => { g.beginPath(); g.moveTo(1.5, 6); g.lineTo(10.5, 6); g.moveTo(6, 1.5); g.lineTo(6, 10.5); g.stroke(); },
+    osm_only: (g) => { g.beginPath(); g.moveTo(2, 6); g.lineTo(10, 6); g.stroke(); },
+  };
+  function draw(size, width, paint) {
+    const c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true });
+    c.width = c.height = size * ARROW.ratio;
+    g.scale(ARROW.ratio, ARROW.ratio);
+    g.fillStyle = g.strokeStyle = "#fff";
+    g.lineWidth = width;
+    paint(g);
+    return g.getImageData(0, 0, c.width, c.height);
   }
-  map.on("styleimagemissing", ({ id }) => {
-    if (id === "plus" && !map.hasImage(id)) map.addImage(id, plusImage(), { pixelRatio: 4 });
-    if (ARROWS[id] && !map.hasImage(id)) map.addImage(id, arrowImage(ARROWS[id]), { pixelRatio: ARROW.ratio });
-  });
+  // Trattini bianchi sull'anello rosso dei tag in conflitto: raggio medio 8,5 px a icon-size 1.
+  const dashes = (g) => { for (let i = 0; i < 8; i++) { g.beginPath(); g.arc(11, 11, 8.5, (i * Math.PI) / 4, (i * Math.PI) / 4 + 0.32); g.stroke(); } };
+  const IMAGES = {
+    ...Object.fromEntries([...MATCH, ["alt", AMB_COLOR]].map(([t, color]) => ["arrow-" + t, () => arrowImage(color)])),
+    ...Object.fromEntries(Object.entries(MARKS).map(([t, paint]) => ["mark-" + t, () => draw(12, 1.8, paint)])),
+    dashes: () => draw(22, 3.2, dashes),
+  };
+  const addImage = (id) => { if (IMAGES[id] && !map.hasImage(id)) map.addImage(id, IMAGES[id](), { pixelRatio: ARROW.ratio }); };
+  // Aggiunte a ogni stile (anche al cambio di tema) prima delle icone della mappa di base,
+  // che pesano molto: così i punti non le aspettano.
+  map.on("style.load", () => Object.keys(IMAGES).forEach(addImage));
+  map.on("styleimagemissing", ({ id }) => addImage(id));
 
-  map.on("load", () => {
+  // Appena c'è lo stile, senza aspettare i tile della mappa di base.
+  map.once("style.load", () => {
     for (const id of ["stations", "links", "arrows", "osmpos"]) map.addSource(id, { type: "geojson", data: empty });
 
     // Linea continua MiC → OSM con la punta di freccia sull'oggetto OSM.
@@ -205,9 +221,12 @@
         "circle-stroke-width": ["match", ["get", "tag_status"], ["ok", "missing", "conflict"], 3, 1.5],
         "circle-stroke-color": ["match", ["get", "tag_status"], "ok", TAG_COLOR.ok, "missing", TAG_COLOR.missing, "conflict", TAG_COLOR.conflict, "#fff"],
       } });
-    map.addLayer({ id: "plus", type: "symbol", source: "stations", filter: ["==", ["get", "match_type"], "mic_only"],
-      layout: { "icon-image": "plus", "icon-allow-overlap": true, "icon-ignore-placement": true,
-                "icon-size": ["interpolate", ["linear"], ["zoom"], 8, 0.55, 13, 0.8, 17, 1.15] } });
+    map.addLayer({ id: "marks", type: "symbol", source: "stations",
+      layout: { "icon-image": ["concat", "mark-", ["get", "match_type"]], "icon-allow-overlap": true, "icon-ignore-placement": true,
+                "icon-size": ["interpolate", ["linear"], ["zoom"], 8, 0.6, 13, 0.85, 17, 1.2] } });
+    map.addLayer({ id: "dashes", type: "symbol", source: "stations", filter: ["==", ["get", "tag_status"], "conflict"],
+      layout: { "icon-image": "dashes", "icon-allow-overlap": true, "icon-ignore-placement": true,
+                "icon-size": ["interpolate", ["linear"], ["zoom"], 8, 0.765, 13, 1, 17, 1.35] } });
 
     for (const layer of ["stations", "osmpos"]) {
       map.on("mouseenter", layer, () => (map.getCanvas().style.cursor = "pointer"));
@@ -236,6 +255,7 @@
   const cache = new Map();  // "z/x/y" -> {clustered, features}
   const pending = new Set();
   let generation = null;
+  let failShown = false, failed = null; // ultimo errore dell'API, finché una richiesta non riesce
 
   const lon2x = (lon, z) => Math.floor(((lon + 180) / 360) * 2 ** z);
   const lat2y = (lat, z) => {
@@ -280,17 +300,24 @@
     try {
       const q = new URLSearchParams({ bbox: tileBbox(z, x, y).map((v) => v.toFixed(6)).join(","),
                                       limit: String(z >= POINTS_FROM_TZ ? TILE_LIMIT : 1), grid: String(GRID) });
-      const res = await fetch(`${API}/v1/places?${q}`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const fc = await res.json();
+      const fc = await UI.getJSON(`${API}/v1/places?${q}`);
       if (generation !== null && fc.generation !== generation) cache.clear(); // nuovi dati sul server
       generation = fc.generation;
       remember(key, { clustered: !!fc.clustered, features: fc.features });
+      failed = null;
     } catch (err) {
       console.error(key, err);
+      failed = err;
     } finally {
       pending.delete(key);
     }
+  }
+
+  function retry() {
+    UI.notice("");
+    update();
+    loadStatus();
+    loadStats();
   }
 
   let loads = 0;
@@ -311,6 +338,10 @@
       }
     }));
     if (--loads === 0) loading.hidden = true;
+    // Una mappa vuota sembrerebbe "qui non c'è niente".
+    if (failed) UI.notice(UI.errorText(failed), "Riprova", retry);
+    else if (failShown) UI.notice("");
+    failShown = !!failed;
   }
 
   // ---------------------------------------------------------------- disegno
@@ -334,6 +365,11 @@
       geometry: { type: "Point", coordinates: to } });
   }
 
+  // Oltre questa distanza il collegamento attraversa la mappa con l'altro capo fuori dalla
+  // vista: si disegna solo per il luogo aperto.
+  const FAR_M = 250;
+  let openId = null;
+
   function render() {
     if (!map.getSource("stations")) return;
     const seen = new Set();
@@ -355,7 +391,7 @@
         points.push(UI.withPoint(f));
         if (!p.mic) continue;
         const from = [p.mic.lon, p.mic.lat];
-        if (p.osm) addLink(out, p.id, p.match_type, from, [p.osm.lon, p.osm.lat], false);
+        if (p.osm && (p.distance_m <= FAR_M || p.id === openId)) addLink(out, p.id, p.match_type, from, [p.osm.lon, p.osm.lat], false);
         // Luogo ambiguo: una freccia verso ogni altro candidato OSM.
         if (p.ambiguous) for (const c of p.candidates || []) addLink(out, p.id, p.match_type, from, [c.lon, c.lat], true);
       }
@@ -562,7 +598,9 @@
   }
 
   async function openPopup(id, lngLat, place) {
-    const popup = UI.openDetails(lngLat, null, id);
+    const popup = UI.openDetails(lngLat, () => { openId = null; render(); }, id);
+    openId = id;
+    render();
     let data;
     try {
       data = (place || (await getPlace(id))).properties;
