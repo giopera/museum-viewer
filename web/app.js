@@ -234,7 +234,7 @@
   const cache = new Map();  // "z/x/y" -> {clustered, features}
   const pending = new Set();
   let generation = null;
-  let failed = null; // ultimo errore dell'API, finché una richiesta non riesce
+  let failShown = false, failed = null; // ultimo errore dell'API, finché una richiesta non riesce
 
   const lon2x = (lon, z) => Math.floor(((lon + 180) / 360) * 2 ** z);
   const lat2y = (lat, z) => {
@@ -317,7 +317,8 @@
     }));
     if (--loads === 0) loading.hidden = true;
     // Una mappa vuota sembrerebbe "qui non c'è niente".
-    UI.dataError(failed, retry);
+    if (failed || failShown) UI.dataError(failed, retry); // non toccare gli altri avvisi
+    failShown = !!failed;
   }
 
   // ---------------------------------------------------------------- disegno
