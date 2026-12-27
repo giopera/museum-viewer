@@ -100,6 +100,9 @@ curl -s localhost:8086/v1/status | jq
 A static page in Italian (MapLibre GL, no build step). Test it with
 `python -m http.server -d web 5173` and `http://localhost:5173/?api=http://localhost:8086`.
 
+`?r=<id>` in the address opens a place (`mic:103724`, `osm:w42130418`), so an open place can be shared.
+The completeness figure counts every matched place over the whole MiC list, places without a position included.
+
 `web/ui.css` and `web/ui.js` are the same files in all the map sites; `data-site` on `<body>` selects
 the site. After a change, copy both files to the other repositories.
 
