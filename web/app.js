@@ -563,12 +563,14 @@
     const summary = hasOsm ? ["conflict", "missing", "equiv", "same", "old"].filter((s) => counts[s])
       .map((s) => `<span class="chip ${s}">${STATES[s].icon} ${counts[s]} ${counts[s] === 1 ? STATES[s].one || STATES[s].label.replace(/^./, (c) => c.toLowerCase()) : STATES[s].many}</span>`).join("") : "";
     const none = '<span class="none">—</span>';
+    const both = hasMic && hasOsm; // con una fonte sola non c'è nulla da confrontare
     const body = rows.map((r) => `<tr class="${r.st}" title="${STATES[r.st].label}">
-        <td class="st"><span aria-hidden="true">${STATES[r.st].icon}</span><span class="sr-only">${STATES[r.st].label}</span></td><th>${wikiKey(r.k, r.ov ?? r.pv)}</th>
+        <th>${wikiKey(r.k, r.ov ?? r.pv)}</th>
         ${hasMic ? `<td>${r.pv == null ? none : soft(r.pv)}</td>` : ""}
-        ${hasOsm ? `<td>${r.ov == null ? none : soft(r.ov)}</td>` : ""}</tr>`).join("");
+        ${hasOsm ? `<td>${r.ov == null ? none : soft(r.ov)}</td>` : ""}
+        ${both ? `<td class="st"><span aria-hidden="true">${STATES[r.st].icon}</span><span class="sr-only">${STATES[r.st].label}</span></td>` : ""}</tr>`).join("");
     return `${summary ? `<div class="chips">${summary}</div>` : ""}
-      <table class="diff-table"><tr><th class="st"><span class="sr-only">Stato</span></th><th class="k">Tag</th>${hasMic ? "<th>MiC</th>" : ""}${hasOsm ? "<th>OSM</th>" : ""}</tr>${body}</table>`;
+      <table class="diff-table"><tr><th class="k">Tag</th>${hasMic ? "<th>MiC</th>" : ""}${hasOsm ? "<th>OSM</th>" : ""}${both ? '<th class="st">Stato</th>' : ""}</tr>${body}</table>`;
   }
 
   function badges(d) {
