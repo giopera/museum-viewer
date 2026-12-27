@@ -1,13 +1,8 @@
 /* Stili del solo sito; quelli comuni sono in ui.css. */
 
 /* ---------- legenda: simboli */
-.lg-item .swatch.ring { border: 3px solid; }
-.lg-item .swatch.ring.none { border-style: dashed; border-width: 2px; }
 .lg-item .swatch.halo, .pie-details .sw.halo { background: rgba(124,58,237,.15); border: 2px solid #7c3aed; }
 .lg-item .icon.kind { width: 18px; height: 18px; margin: 0 -2px; color: var(--muted); }
-/* "+" bianco: manca su OSM, come nei punti sulla mappa. */
-.plus { background: linear-gradient(#fff 0 0) center / 60% 2px no-repeat, linear-gradient(#fff 0 0) center / 2px 60% no-repeat; }
-.pie-details .sw.ring { border: 2px solid; }
 
 /* ---------- confronto tag */
 .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 12px; }

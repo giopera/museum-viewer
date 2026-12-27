@@ -41,9 +41,10 @@
   const COLOR = Object.fromEntries(MATCH.map(([t, c]) => [t, c]));
   const NAME = Object.fromEntries([...MATCH, ...TAGS].map(([t, , n]) => [t, n]));
   const DESC = Object.fromEntries([...MATCH, ...TAGS].map(([t, , , d]) => [t, d]));
+  // Segni bianchi nei punti (ui.js): distinguono l'abbinamento anche senza i colori.
+  const MARK = { near: "near", name: "name", probable: "probable", mic_only: "missing", osm_only: "osm" };
   const TAG_COLOR = Object.fromEntries(TAGS.map(([t, c]) => [t, c]));
   const OSM_TYPE = { n: "node", w: "way", r: "relation" };
-  const NUM = new Intl.NumberFormat("it-IT", { useGrouping: "always" });
   const PCT = new Intl.NumberFormat("it-IT", { style: "percent", maximumFractionDigits: 1 });
   const DATE_FMT = new Intl.DateTimeFormat("it-IT", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Rome" });
   const DAY_FMT = new Intl.DateTimeFormat("it-IT", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Rome" });
@@ -65,15 +66,12 @@
   // ---------------------------------------------------------------- legenda
   // Clic sul nome: mostra/nasconde la categoria (simbolo sbiadito se nascosta).
   // Al passaggio del mouse: descrizione e totale in Italia.
-  const legendEl = document.getElementById("legend-items");
+  const legendEl = document.getElementById("legend");
   const ACT = new Set(["m:mic_only", "t:missing", "t:conflict"]); // voci su cui c'è da lavorare
   const legendItems = {};
   const saveFilters = () => localStorage.setItem("mv-filters", JSON.stringify([...enabled]));
-  function legendGroup(title, prefix, items, swatch) {
-    const h = document.createElement("div");
-    h.className = "lg-title";
-    h.innerHTML = title;
-    legendEl.appendChild(h);
+  function legendGroup(title, options, prefix, items, swatch) {
+    const box = UI.legendGroup(title, options);
     for (const [t, color, name, desc] of items) {
       const key = prefix + t;
       const btn = document.createElement("button");
@@ -88,7 +86,7 @@
         render(); // i filtri lavorano sui dati già scaricati: nessuna nuova richiesta
       });
       legendItems[key] = btn;
-      legendEl.appendChild(btn);
+      box.append(btn);
     }
   }
   // I totali in Italia sono accanto a ogni voce.
@@ -107,16 +105,20 @@
 
   updateFilteredBadge();
 
-  legendGroup('Tipo <span class="lg-scope">in Italia</span>', "k:", KINDS, (t, paths) => `<svg class="icon kind" viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`);
-  legendGroup("Abbinamento", "m:", MATCH, (t, c) => `<span class="swatch${t === "mic_only" ? " plus" : ""}" style="background-color:${c}"></span>`);
-  legendGroup("Tag", "t:", TAGS, (t, c) => `<span class="swatch ring${t === "none" ? " none" : ""}" style="border-color:${c}"></span>`);
+  // Simboli della legenda e dei riquadri, con gli stessi segni dei punti sulla mappa.
+  const matchSwatch = (t) => UI.swatch(COLOR[t], MARK[t]);
+  const tagSwatch = (t) => UI.ring(TAG_COLOR[t], t);
+  legendGroup("Abbinamento", { ring: "anello esterno", scope: "in Italia" }, "m:", MATCH, matchSwatch);
+  legendGroup("Tag", { ring: "anello medio" }, "t:", TAGS, tagSwatch);
+  // Chiuso alla prima visita: così la legenda sta tutta anche in una finestra bassa.
+  legendGroup("Tipo", { open: false }, "k:", KINDS, (t, paths) => `<svg class="icon kind" viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`);
   // Un solo interruttore: quasi tutti i luoghi hanno un solo candidato.
   const ambSwitch = document.createElement("button");
   ambSwitch.type = "button";
   ambSwitch.className = "lg-item lg-switch";
   ambSwitch.setAttribute("role", "switch");
   ambSwitch.setAttribute("aria-checked", String(enabled.has(ONLY_AMB)));
-  ambSwitch.innerHTML = `<span class="swatch halo"></span><span class="name">Solo Ambigui</span><span class="lg-n"></span><span class="tip">${AMB_DESC}</span>`;
+  ambSwitch.innerHTML = `<span class="swatch halo"></span><span class="name">Solo Ambigui</span><span class="lg-n"></span><span class="tip">Mostra solo i luoghi con altri oggetti OSM vicini altrettanto plausibili (anello interno nei gruppi)</span>`;
   ambSwitch.addEventListener("click", () => {
     enabled.has(ONLY_AMB) ? enabled.delete(ONLY_AMB) : enabled.add(ONLY_AMB);
     ambSwitch.setAttribute("aria-checked", String(enabled.has(ONLY_AMB)));
@@ -152,36 +154,14 @@
     return g.getImageData(0, 0, w, h);
   }
 
-  // Segni bianchi al centro dei punti: distinguono l'abbinamento anche senza i colori.
-  // Gli stessi sono nella legenda (style.css). Disegnati in 12 × 12 px CSS.
-  const MARKS = {
-    near: (g) => { g.beginPath(); g.arc(6, 6, 2, 0, 7); g.fill(); },
-    name: (g) => { g.beginPath(); g.moveTo(3.8, 9); g.lineTo(3.8, 3); g.lineTo(8.2, 9); g.lineTo(8.2, 3); g.stroke(); },
-    probable: (g) => { g.beginPath(); g.moveTo(2, 7); g.bezierCurveTo(4, 3.5, 5, 4.5, 6, 6); g.bezierCurveTo(7, 7.5, 8, 8.5, 10, 5); g.stroke(); },
-    mic_only: (g) => { g.beginPath(); g.moveTo(1.5, 6); g.lineTo(10.5, 6); g.moveTo(6, 1.5); g.lineTo(6, 10.5); g.stroke(); },
-    osm_only: (g) => { g.beginPath(); g.moveTo(2, 6); g.lineTo(10, 6); g.stroke(); },
+  // Disegnate a ogni stile, anche al cambio di tema, senza aspettare le icone della mappa
+  // di base. I segni e gli anelli dei tag sono di ui.js.
+  const ARROWS = [...MATCH, ["alt", AMB_COLOR]].map(([t, color]) => ["arrow-" + t, color]);
+  const addArrows = () => {
+    for (const [id, color] of ARROWS) if (!map.hasImage(id)) map.addImage(id, arrowImage(color), { pixelRatio: ARROW.ratio });
   };
-  function draw(size, width, paint) {
-    const c = document.createElement("canvas"), g = c.getContext("2d", { willReadFrequently: true });
-    c.width = c.height = size * ARROW.ratio;
-    g.scale(ARROW.ratio, ARROW.ratio);
-    g.fillStyle = g.strokeStyle = "#fff";
-    g.lineWidth = width;
-    paint(g);
-    return g.getImageData(0, 0, c.width, c.height);
-  }
-  // Trattini bianchi sull'anello rosso dei tag in conflitto: raggio medio 8,5 px a icon-size 1.
-  const dashes = (g) => { for (let i = 0; i < 8; i++) { g.beginPath(); g.arc(11, 11, 8.5, (i * Math.PI) / 4, (i * Math.PI) / 4 + 0.32); g.stroke(); } };
-  const IMAGES = {
-    ...Object.fromEntries([...MATCH, ["alt", AMB_COLOR]].map(([t, color]) => ["arrow-" + t, () => arrowImage(color)])),
-    ...Object.fromEntries(Object.entries(MARKS).map(([t, paint]) => ["mark-" + t, () => draw(12, 1.8, paint)])),
-    dashes: () => draw(22, 3.2, dashes),
-  };
-  const addImage = (id) => { if (IMAGES[id] && !map.hasImage(id)) map.addImage(id, IMAGES[id](), { pixelRatio: ARROW.ratio }); };
-  // Aggiunte a ogni stile (anche al cambio di tema) prima delle icone della mappa di base,
-  // che pesano molto: così i punti non le aspettano.
-  map.on("style.load", () => Object.keys(IMAGES).forEach(addImage));
-  map.on("styleimagemissing", ({ id }) => addImage(id));
+  map.on("style.load", addArrows);
+  map.on("styleimagemissing", ({ id }) => { if (id.startsWith("arrow-")) addArrows(); });
 
   // Appena c'è lo stile, senza aspettare i tile della mappa di base.
   map.once("style.load", () => {
@@ -221,12 +201,13 @@
         "circle-stroke-width": ["match", ["get", "tag_status"], ["ok", "missing", "conflict"], 3, 1.5],
         "circle-stroke-color": ["match", ["get", "tag_status"], "ok", TAG_COLOR.ok, "missing", TAG_COLOR.missing, "conflict", TAG_COLOR.conflict, "#fff"],
       } });
+    // Segno dell'abbinamento, e interruzioni bianche sull'anello dei tag da sistemare.
+    const over = { "icon-allow-overlap": true, "icon-ignore-placement": true,
+                   "icon-size": ["interpolate", ["linear"], ["zoom"], 8, 0.5, 13, 0.7, 17, 1] };
+    map.addLayer({ id: "rings", type: "symbol", source: "stations", filter: ["in", ["get", "tag_status"], ["literal", ["missing", "conflict"]]],
+      layout: { "icon-image": ["concat", "ring-", ["get", "tag_status"]], ...over } });
     map.addLayer({ id: "marks", type: "symbol", source: "stations",
-      layout: { "icon-image": ["concat", "mark-", ["get", "match_type"]], "icon-allow-overlap": true, "icon-ignore-placement": true,
-                "icon-size": ["interpolate", ["linear"], ["zoom"], 8, 0.6, 13, 0.85, 17, 1.2] } });
-    map.addLayer({ id: "dashes", type: "symbol", source: "stations", filter: ["==", ["get", "tag_status"], "conflict"],
-      layout: { "icon-image": "dashes", "icon-allow-overlap": true, "icon-ignore-placement": true,
-                "icon-size": ["interpolate", ["linear"], ["zoom"], 8, 0.765, 13, 1, 17, 1.35] } });
+      layout: { "icon-image": ["concat", "mark-", ["match", ["get", "match_type"], ...Object.entries(MARK).flat(), "osm"]], ...over } });
 
     for (const layer of ["stations", "osmpos"]) {
       map.on("mouseenter", layer, () => (map.getCanvas().style.cursor = "pointer"));
@@ -237,9 +218,7 @@
       const f = map.queryRenderedFeatures(e.point, { layers: ["stations", "osmpos"] })[0];
       if (f) openPopup(f.properties.id, UI.pointOf(f));
     });
-    map.on("moveend", update);
-    update();
-    if (UI.linkedId) openLinked(UI.linkedId);
+    render(); // i dati possono essere arrivati prima dello stile
   });
 
   // ---------------------------------------------------------------- dati per tile
@@ -255,7 +234,7 @@
   const cache = new Map();  // "z/x/y" -> {clustered, features}
   const pending = new Set();
   let generation = null;
-  let failShown = false, failed = null; // ultimo errore dell'API, finché una richiesta non riesce
+  let failed = null; // ultimo errore dell'API, finché una richiesta non riesce
 
   const lon2x = (lon, z) => Math.floor(((lon + 180) / 360) * 2 ** z);
   const lat2y = (lat, z) => {
@@ -314,7 +293,6 @@
   }
 
   function retry() {
-    UI.notice("");
     update();
     loadStatus();
     loadStats();
@@ -339,9 +317,7 @@
     }));
     if (--loads === 0) loading.hidden = true;
     // Una mappa vuota sembrerebbe "qui non c'è niente".
-    if (failed) UI.notice(UI.errorText(failed), "Riprova", retry);
-    else if (failShown) UI.notice("");
-    failShown = !!failed;
+    UI.dataError(failed, retry);
   }
 
   // ---------------------------------------------------------------- disegno
@@ -371,7 +347,6 @@
   let openId = null;
 
   function render() {
-    if (!map.getSource("stations")) return;
     const seen = new Set();
     const points = [], out = { links: [], arrows: [], osmpos: [] };
     const clusters = [];
@@ -396,10 +371,29 @@
         if (p.ambiguous) for (const c of p.candidates || []) addLink(out, p.id, p.match_type, from, [c.lon, c.lat], true);
       }
     }
-    map.getSource("stations").setData({ type: "FeatureCollection", features: points });
-    for (const k of ["links", "arrows", "osmpos"]) map.getSource(k).setData({ type: "FeatureCollection", features: out[k] });
+    // Prima che lo stile sia pronto ci sono solo gli aggregati.
+    for (const [k, features] of Object.entries({ stations: points, ...out })) map.getSource(k)?.setData({ type: "FeatureCollection", features });
     renderClusters(clusters);
+    shown = points;
+    if (markers.size || (points.length && map.getSource("stations"))) UI.drawn();
+    UI.refreshObjects();
   }
+
+  // Elenco dei luoghi nella vista, per chi non usa il mouse: gli stessi della mappa.
+  let shown = [];
+  UI.setObjects({
+    title: "Luoghi nella vista",
+    rows() {
+      if (!shown.length && markers.size) return "Avvicinati per vedere i singoli luoghi";
+      const view = map.getBounds();
+      return shown.filter((f) => view.contains(f.geometry.coordinates)).map(({ geometry, properties: p }) => ({
+        id: p.id, at: geometry.coordinates, color: COLOR[p.match_type], mark: MARK[p.match_type],
+        title: p.mic?.name || p.osm?.name || "Museo senza nome",
+        sub: [NAME[p.match_type], p.tag_status && NAME[p.tag_status], p.ambiguous && "Ambiguo"].filter(Boolean).join(" · "),
+      }));
+    },
+    open: (row) => openPopup(row.id, row.at),
+  });
 
   const MIN_SPACING = 110; // distanza minima in px tra i centri di due aggregati
   const pieRadius = (total) => Math.round(21 + 7 * Math.log10(total + 1));
@@ -459,16 +453,19 @@
         if (el.matches(":focus-visible")) map.getCanvas().focus(); // da tastiera: il grafico sta per sparire
         map.easeTo({ center, zoom: Math.min(map.getZoom() + 2, 16) });
       });
-      el.addEventListener("pointerenter", (e) => {
-        if (e.pointerType !== "mouse" || !HOVER.matches) return; // al tocco: solo ingrandimento
+      const showDetails = () => {
         hoverPopup?.remove();
-        hoverPopup = new maplibregl.Popup({ closeButton: false, offset: el.offsetWidth / 2 + 4, className: "pie-popup" })
+        hoverPopup = new maplibregl.Popup({ closeButton: false, focusAfterOpen: false, offset: el.offsetWidth / 2 + 4, className: "pie-popup" })
           .setLngLat(center).setHTML(pieDetails(counts, c.tags, c.amb, total)).addTo(map);
-      });
-      el.addEventListener("pointerleave", () => { hoverPopup?.remove(); hoverPopup = null; });
+      };
+      const hideDetails = () => { hoverPopup?.remove(); hoverPopup = null; };
+      el.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse" && HOVER.matches) showDetails(); }); // al tocco: solo ingrandimento
+      el.addEventListener("pointerleave", hideDetails);
+      el.addEventListener("focus", () => { if (el.matches(":focus-visible")) showDetails(); });
+      el.addEventListener("blur", hideDetails);
       markers.set(sig, new maplibregl.Marker({ element: el }).setLngLat(center).addTo(map));
       // Dopo addTo, che scrive un'etichetta sua.
-      el.setAttribute("aria-label", `${NUM.format(total)} ${total === 1 ? "luogo" : "luoghi"}, ${PCT.format((c.counts.mic_only || 0) / total)} solo MiC. Ingrandisci`);
+      el.setAttribute("aria-label", `${UI.num(total)} ${total === 1 ? "luogo" : "luoghi"}, ${PCT.format((c.counts.mic_only || 0) / total)} solo MiC. Ingrandisci`);
     }
     for (const [sig, m] of markers) {
       if (!keep.has(sig)) { m.remove(); markers.delete(sig); }
@@ -509,19 +506,18 @@
     el.className = "pie";
     el.innerHTML = `<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">
       <circle cx="${r}" cy="${r}" r="${r}" class="bg"/>${paths}
-      <text x="50%" y="50%" text-anchor="middle" dominant-baseline="central" font-size="${Math.max(10, Math.round(r3 * 0.68))}">${NUM.format(total)}</text></svg>`;
+      <text x="50%" y="50%" text-anchor="middle" dominant-baseline="central" font-size="${Math.max(10, Math.round(r3 * 0.68))}">${UI.num(total)}</text></svg>`;
     return el;
   }
 
   function pieDetails(counts, tags, amb, total) {
-    const row = (sw, name, n) => `<tr><td>${sw}${name}</td><td class="n">${PCT.format(n / total)}</td><td class="n">${NUM.format(n)}</td></tr>`;
-    const m = counts.slice().sort((a, b) => b[1] - a[1])
-      .map(([t, n]) => row(`<span class="sw${t === "mic_only" ? " plus" : ""}" style="background-color:${COLOR[t]}"></span>`, NAME[t], n)).join("");
-    const t = TAGS.filter(([k]) => tags[k])
-      .map(([k]) => row(`<span class="sw ring" style="border-color:${PIE_TAG_COLOR[k]}"></span>`, NAME[k], tags[k])).join("");
-    const a = amb ? row(`<span class="sw halo"></span>`, "Ambiguo", amb) : "";
-    return `<div class="pie-details"><b>${NUM.format(total)} ${total === 1 ? "luogo" : "luoghi"}</b><table>${m}
-      ${t || a ? `<tr class="sep"><td colspan="3"></td></tr>${t}${a}` : ""}</table>
+    const row = (sw, name, n) => `<tr><td>${sw}${name}</td><td class="n">${PCT.format(n / total)}</td><td class="n">${UI.num(n)}</td></tr>`;
+    const head = (title, ring) => `<tr class="ring-name"><td colspan="3">${title}: ${ring}</td></tr>`;
+    const m = counts.slice().sort((a, b) => b[1] - a[1]).map(([t, n]) => row(matchSwatch(t), NAME[t], n)).join("");
+    const t = TAGS.filter(([k]) => tags[k]).map(([k]) => row(tagSwatch(k), NAME[k], tags[k])).join("");
+    return `<div class="pie-details"><b>${UI.num(total)} ${total === 1 ? "luogo" : "luoghi"}</b><table>
+      ${head("Abbinamento", "anello esterno")}${m}${t ? head("Tag", "anello medio") + t : ""}
+      ${amb ? head("Candidati", "anello interno") + row(`<span class="sw halo"></span>`, "Ambiguo", amb) : ""}</table>
       <div class="hint">Clic per ingrandire</div></div>`;
   }
 
@@ -567,11 +563,11 @@
       .map((s) => `<span class="chip ${s}">${STATES[s].icon} ${counts[s]} ${counts[s] === 1 ? STATES[s].one || STATES[s].label.replace(/^./, (c) => c.toLowerCase()) : STATES[s].many}</span>`).join("") : "";
     const none = '<span class="none">—</span>';
     const body = rows.map((r) => `<tr class="${r.st}" title="${STATES[r.st].label}">
-        <td class="st">${STATES[r.st].icon}</td><th>${wikiKey(r.k, r.ov ?? r.pv)}</th>
+        <td class="st"><span aria-hidden="true">${STATES[r.st].icon}</span><span class="sr-only">${STATES[r.st].label}</span></td><th>${wikiKey(r.k, r.ov ?? r.pv)}</th>
         ${hasMic ? `<td>${r.pv == null ? none : soft(r.pv)}</td>` : ""}
         ${hasOsm ? `<td>${r.ov == null ? none : soft(r.ov)}</td>` : ""}</tr>`).join("");
     return `${summary ? `<div class="chips">${summary}</div>` : ""}
-      <table class="diff-table"><tr><th class="st"></th><th class="k">Tag</th>${hasMic ? "<th>MiC</th>" : ""}${hasOsm ? "<th>OSM</th>" : ""}</tr>${body}</table>`;
+      <table class="diff-table"><tr><th class="st"><span class="sr-only">Stato</span></th><th class="k">Tag</th>${hasMic ? "<th>MiC</th>" : ""}${hasOsm ? "<th>OSM</th>" : ""}</tr>${body}</table>`;
   }
 
   function badges(d) {
@@ -616,21 +612,23 @@
     if (osm) {
       const t = OSM_TYPE[osm.type];
       links.push(`<a href="${osm.url}" target="_blank" rel="noopener">OSM ${t}/${osm.id}</a>`);
-      editors.push(UI.editButtons(t, osm.id, [osm.lon, osm.lat], CHANGESET));
+      // Colorato solo se c'è qualcosa da sistemare.
+      const plain = !data.ambiguous && !["missing", "conflict"].includes(data.tag_status);
+      editors.push(UI.editButtons(t, osm.id, [osm.lon, osm.lat], CHANGESET, { plain }));
     } else {
       editors.push(`<div class="editors"><a class="ed primary" href="${esc(`https://www.openstreetmap.org/edit?editor=id#${idHash({ map: `19/${lat}/${lon}` })}`)}" target="_blank" rel="noopener">Apri la zona in iD</a></div>`);
     }
     const cands = (data.candidates || []).map((c) =>
       `<li><a href="https://www.openstreetmap.org/${OSM_TYPE[c.osm_type]}/${c.osm_id}" target="_blank" rel="noopener">${esc(c.name || `${OSM_TYPE[c.osm_type]}/${c.osm_id}`)}</a>
-       · ${NUM.format(Math.round(c.distance_m))} m${c.taken ? " · già abbinato a un altro luogo" : ""}</li>`).join("");
+       · ${UI.num(Math.round(c.distance_m))} m${c.taken ? " · già abbinato a un altro luogo" : ""}</li>`).join("");
     const candTitle = data.ambiguous ? "Altri candidati OSM altrettanto plausibili" : "Oggetti OSM simili nei dintorni";
     const where = [all["@indirizzo"], [all["addr:postcode"], all["addr:city"], all["@provincia"] && all["@provincia"] !== all["addr:city"] && `(${all["@provincia"]})`].filter(Boolean).join(" ")].filter(Boolean).join(", ");
     const edited = all["@modificato"];
     popup.setHTML(`<div class="popup">
-      <h3>${esc(all.name || otags.name || "Museo senza nome")}<span class="h-sub">${esc(all["@tipo"] || "Museo su OpenStreetMap")}</span></h3>
+      <h2>${esc(all.name || otags.name || "Museo senza nome")}<span class="h-sub">${esc(all["@tipo"] || "Museo su OpenStreetMap")}</span></h2>
       ${where ? `<div class="addr">${esc(where)}</div>` : ""}
       <div class="badges">${badges(data)}</div>
-      <div>${DESC[data.match_type]}${data.distance_m != null ? ` · <b>${NUM.format(Math.round(data.distance_m))} m</b> di distanza` : ""}</div>
+      <div>${DESC[data.match_type]}${data.distance_m != null ? ` · <b>${UI.num(Math.round(data.distance_m))} m</b> di distanza` : ""}</div>
       ${mic?.approx ? '<div class="note">La posizione MiC è solo approssimata: è la stessa per più luoghi.</div>' : ""}
       ${links.length ? `<div class="links">${links.join("")}</div>` : ""}
       ${editors.join("")}
@@ -659,7 +657,7 @@
       else if (s.osm?.feed_status && s.osm.feed_status !== "ready") { state = "updating"; text = "Importazione dei dati OSM in corso"; }
       else if (!s.conflation || (s.pending_rebuild && lagMin > 30)) { state = "updating"; text = "Aggiornamento dei dati OSM in corso"; }
       else { state = "ok"; text = "Dati aggiornati"; }
-      UI.setStatus(state, text, `<div>Elenco MiC del: ${s.mic?.published_at ? DAY_FMT.format(new Date(s.mic.published_at)) : "non caricato"}${s.mic?.places ? ` · ${NUM.format(s.mic.places)} luoghi, ${NUM.format(s.mic.no_position || 0)} senza posizione (non sono sulla mappa)` : ""}</div>
+      UI.setStatus(state, text, `<div>Elenco MiC del: ${s.mic?.published_at ? DAY_FMT.format(new Date(s.mic.published_at)) : "non caricato"}${s.mic?.places ? ` · ${UI.num(s.mic.places)} luoghi, ${UI.num(s.mic.no_position || 0)} senza posizione (non sono sulla mappa)` : ""}</div>
         <div>Dati OSM aggiornati al: ${fmtDate(s.osm?.data_timestamp)}</div>
         <div>Confronto aggiornato ai dati OSM del: ${fmtDate(s.current_as_of || s.conflation?.built_at)}</div>
         <div>Ultimo ricalcolo: ${fmtDate(s.conflation?.built_at)}</div>
@@ -673,7 +671,7 @@
     try {
       const s = await (await fetch(`${API}/v1/stats`)).json();
       const set = (key, n) => {
-        if (legendItems[key]) legendItems[key].querySelector(".lg-n").textContent = NUM.format(n || 0);
+        if (legendItems[key]) legendItems[key].querySelector(".lg-n").textContent = UI.num(n || 0);
       };
       const c = s.counts || {};
       found = (c.near || 0) + (c.name || 0) + (c.probable || 0);
@@ -683,11 +681,15 @@
       if (s.tag_counts) {
         const tc = s.tag_counts;
         for (const [t] of TAGS) set("t:" + t, t === "none" ? (s.counts.mic_only || 0) + (s.counts.osm_only || 0) : tc[t]);
-        ambSwitch.querySelector(".lg-n").textContent = NUM.format(s.ambiguous || 0);
+        ambSwitch.querySelector(".lg-n").textContent = UI.num(s.ambiguous || 0);
       }
     } catch (err) { /* i totali sono facoltativi */ }
   }
 
+  // I dati si chiedono subito, senza aspettare la mappa di base.
+  map.on("moveend", update);
+  update();
+  if (UI.linkedId) openLinked(UI.linkedId);
   loadStatus();
   loadStats();
   setInterval(() => { loadStatus(); loadStats(); }, 5 * 60 * 1000);
