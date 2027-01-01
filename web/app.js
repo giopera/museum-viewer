@@ -108,8 +108,8 @@
   // Simboli della legenda e dei riquadri, con gli stessi segni dei punti sulla mappa.
   const matchSwatch = (t) => UI.swatch(COLOR[t], MARK[t]);
   const tagSwatch = (t) => UI.ring(TAG_COLOR[t], t);
-  legendGroup("Abbinamento", { ring: "anello esterno", scope: "in Italia" }, "m:", MATCH, matchSwatch);
-  legendGroup("Tag", { ring: "anello medio" }, "t:", TAGS, tagSwatch);
+  legendGroup("Abbinamento", { ring: "Anello Esterno", scope: "in Italia" }, "m:", MATCH, matchSwatch);
+  legendGroup("Tag", { ring: "Anello Medio" }, "t:", TAGS, tagSwatch);
   // Chiuso alla prima visita: così la legenda sta tutta anche in una finestra bassa.
   legendGroup("Tipo", { open: false }, "k:", KINDS, (t, paths) => `<svg class="icon kind" viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`);
   // Un solo interruttore: quasi tutti i luoghi hanno un solo candidato.
@@ -118,7 +118,7 @@
   ambSwitch.className = "lg-item lg-switch";
   ambSwitch.setAttribute("role", "switch");
   ambSwitch.setAttribute("aria-checked", String(enabled.has(ONLY_AMB)));
-  ambSwitch.innerHTML = `<span class="swatch halo"></span><span class="name">Solo Ambigui</span><span class="lg-n"></span><span class="tip">Mostra solo i luoghi con altri oggetti OSM vicini altrettanto plausibili (anello interno nei gruppi)</span>`;
+  ambSwitch.innerHTML = `<span class="swatch halo"></span><span class="name">Solo Ambigui</span><span class="lg-n"></span><span class="tip">Mostra solo i luoghi con altri oggetti OSM vicini altrettanto plausibili (Anello Interno nei gruppi)</span>`;
   ambSwitch.addEventListener("click", () => {
     enabled.has(ONLY_AMB) ? enabled.delete(ONLY_AMB) : enabled.add(ONLY_AMB);
     ambSwitch.setAttribute("aria-checked", String(enabled.has(ONLY_AMB)));
@@ -517,8 +517,8 @@
     const m = counts.slice().sort((a, b) => b[1] - a[1]).map(([t, n]) => row(matchSwatch(t), NAME[t], n)).join("");
     const t = TAGS.filter(([k]) => tags[k]).map(([k]) => row(tagSwatch(k), NAME[k], tags[k])).join("");
     return `<div class="pie-details"><b>${UI.num(total)} ${total === 1 ? "luogo" : "luoghi"}</b><table>
-      ${head("Abbinamento", "anello esterno")}${m}${t ? head("Tag", "anello medio") + t : ""}
-      ${amb ? head("Candidati", "anello interno") + row(`<span class="sw halo"></span>`, "Ambiguo", amb) : ""}</table>
+      ${head("Abbinamento", "Anello Esterno")}${m}${t ? head("Tag", "Anello Medio") + t : ""}
+      ${amb ? head("Candidati", "Anello Interno") + row(`<span class="sw halo"></span>`, "Ambiguo", amb) : ""}</table>
       <div class="hint">Clic per ingrandire</div></div>`;
   }
 
